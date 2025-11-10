@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Évaluation Power Platform — Test complet</title>
+
+<!-- Tailwind CSS CDN for quick professional styling -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- jsPDF for PDF generation -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<!-- Font Awesome for icons -->
+<script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
+
+<style>
+  body { background: linear-gradient(180deg,#f6f8fb 0%, #ffffff 100%); }
+  .fade { opacity: 0; transform: translateY(6px); transition: opacity .45s ease, transform .45s ease; }
+  .fade.show { opacity: 1; transform: translateY(0); }
+  .option { transition: all .12s ease; }
+  .option.selected { background: #e6f4ff; border-color: #0078d4; box-shadow: 0 2px 6px rgba(3, 102, 214, .08); }
+  .progress-outer { background: #eef3fb; border-radius: 999px; height: 10px; overflow: hidden; }
+  .progress-inner { height:100%; background: linear-gradient(90deg,#0a84ff,#0078d4); transition: width .3s ease; }
+  /* PDF print style helper (not used directly but nice) */
+  @media print { body { background: white; } }
+</style>
+</head>
+<body class="min-h-screen flex items-start justify-center p-6">
+
+  <div id="app" class="w-full max-w-5xl fade">
+    <!-- Header -->
+    <header class="bg-white rounded-2xl shadow-md p-6 mb-6">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 flex items-center justify-center rounded-lg bg-gradient-to-br from-yellow-300 to-yellow-500 text-white text-xl shadow-sm">
+          <i class="fas fa-bolt"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl font-semibold text-slate-800">Test d'Évaluation — Power Platform</h1>
+          <p class="text-sm text-slate-500">Compétences techniques, logique métier & capacité d'apprentissage — rapport PDF complet</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="space-y-6">
+      <!-- Candidate Info -->
+      <section id="candidate-card" class="bg-white rounded-2xl shadow p-6">
+        <h2 class="text-lg font-semibold text-slate-700 mb-3"><i class="fas fa-user"></i> Informations du candidat</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="text-sm text-slate-600">Nom</label>
+            <input id="last-name" type="text" placeholder="Ex : Dupont" class="mt-1 w-full border rounded-md px-3 py-2" />
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Prénom</label>
+            <input id="first-name" type="text" placeholder="Ex : Alice" class="mt-1 w-full border rounded-md px-3 py-2" />
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Statut actuel</label>
+            <select id="status" class="mt-1 w-full border rounded-md px-3 py-2">
+              <option value="">— Sélectionner —</option>
+              <option value="En poste">En poste</option>
+              <option value="À la recherche d'un emploi">À la recherche d'un emploi</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Années d'expérience Power Platform</label>
+            <input id="years-exp" type="number" min="0" max="50" placeholder="Ex : 3" class="mt-1 w-full border rounded-md px-3 py-2" />
+          </div>
+          <div class="col-span-2 flex items-end gap-3">
+            <button id="start-btn" class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition">
+              <i class="fas fa-play mr-2"></i> Commencer le test
+            </button>
+            <button id="reset-info-btn" class="border px-4 py-2 rounded-md text-slate-700 hover:bg-slate-50 transition">
+              <i class="fas fa-undo mr-2"></i> Réinitialiser
+            </button>
+            <div id="info-warning" class="text-sm text-red-600 hidden">Veuillez remplir toutes les informations pour commencer.</div>
+          </div>
+        </div>
+        <p class="mt-4 text-sm text-slate-500">Ces informations seront intégrées au rapport PDF.</p>
+      </section>
+
+      <!-- Progress -->
+      <section class="bg-white rounded-2xl shadow p-4">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-sm text-slate-600">Progression</div>
+          <div id="progress-label" class="text-sm font-semibold text-slate-700">0%</div>
+        </div>
+        <div class="progress-outer">
+          <div id="progress" class="progress-inner" style="width:0%"></div>
+        </div>
+      </section>
+
+      <!-- Questions -->
+      <section id="questions-area" class="min-h-[220px]">
+        <div id="questions-container"></div>
+
+        <div id="navigation" class="mt-4 flex justify-between items-center hidden">
+          <button id="prev-btn" class="px-4 py-2 rounded-md border text-slate-700 disabled:opacity-50" disabled>
+            <i class="fas fa-chevron-left mr-2"></i> Précédent
+          </button>
+
+          <div class="flex gap-3">
+            <button id="save-draft-btn" class="hidden px-4 py-2 rounded-md border text-slate-700">Enregistrer brouillon</button>
+            <button id="next-btn" class="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled>
+              Suivant <i class="fas fa-chevron-right ml-2"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Results -->
+      <section id="results-container" class="bg-white rounded-2xl shadow p-6 hidden">
+        <div class="flex justify-between items-start gap-4">
+          <div>
+            <h3 class="text-xl font-semibold text-slate-800">Résultats de l'Évaluation</h3>
+            <p id="level-details" class="text-sm text-slate-600 mt-1"></p>
+          </div>
+          <div class="text-right">
+            <div class="text-sm text-slate-500">Candidat</div>
+            <div id="candidate-summary" class="font-semibold text-slate-700"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="p-4 rounded-lg bg-slate-50">
+            <div class="text-sm text-slate-600">Score global</div>
+            <div id="overall-score" class="text-3xl font-bold text-blue-600 mt-2">0%</div>
+          </div>
+
+          <div class="p-4 rounded-lg bg-slate-50">
+            <div class="text-sm text-slate-600">Capacité d'apprentissage</div>
+            <div id="learning-score" class="text-2xl font-semibold text-amber-600 mt-2">—</div>
+          </div>
+
+          <div class="p-4 rounded-lg bg-slate-50">
+            <div class="text-sm text-slate-600">Actions</div>
+            <div class="mt-2 flex gap-2">
+              <button id="download-pdf-btn" class="bg-blue-600 text-white px-3 py-2 rounded-md hover:bg-blue-700">
+                <i class="fas fa-file-download mr-2"></i> Télécharger PDF
+              </button>
+              <button id="retake-btn" class="border px-3 py-2 rounded-md text-slate-700 hover:bg-slate-50">
+                <i class="fas fa-redo mr-2"></i> Refaire le test
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6">
+          <h4 class="text-lg font-semibold text-slate-700 mb-2">Détail par compétence</h4>
+          <div id="skills-breakdown" class="space-y-3"></div>
+        </div>
+
+        <div class="mt-6">
+          <h4 class="text-lg font-semibold text-slate-700 mb-2">Recommandations</h4>
+          <div id="recommendations-list" class="text-sm text-slate-600"></div>
+        </div>
+
+        <div class="mt-6">
+          <h4 class="text-lg font-semibold text-slate-700 mb-2">Détail des réponses</h4>
+          <div id="detailed-answers" class="space-y-2 text-sm text-slate-700"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script>
+/* ========== Questions (25) ========== */
+/* Ce jeu reprend les questions de ta version complète :
+   - Questions techniques sur Power Apps / Power Automate / Dataverse / etc.
+   - 3 questions "Analyse Métier"
+   - 3 questions "Learning" (difficulty "learning", correct: -1)
+*/
+const questions = [
+    { id:1, category:"Power Apps", text:"Quelle est la principale différence entre Power Apps Canvas et Model-Driven?", options:[
+        "Canvas Apps permet un design personnalisé complet tandis que Model-Driven est basé sur un modèle de données",
+        "Model-Driven est plus adapté aux applications mobiles",
+        "Canvas Apps ne peut pas se connecter à des sources de données externes",
+        "Model-Driven ne permet pas d'ajouter des contrôles personnalisés"
+    ], correct:0, difficulty:"beginner" },
+    { id:2, category:"Power Automate", text:"Quelle est la fonction de l'action 'Condition' dans Power Automate?", options:[
+        "Exécuter des actions en parallèle",
+        "Créer des boucles pour répéter des actions",
+        "Exécuter différentes actions selon une condition",
+        "Planifier l'exécution d'un flux"
+    ], correct:2, difficulty:"beginner" },
+    { id:3, category:"Dataverse", text:"Qu'est-ce que Dataverse (anciennement Common Data Service)?", options:[
+        "Un outil de visualisation de données",
+        "Une plateforme de stockage sécurisée pour les données d'entreprise",
+        "Un service de gestion des utilisateurs",
+        "Un outil de développement d'applications mobiles"
+    ], correct:1, difficulty:"beginner" },
+    { id:4, category:"Power Apps", text:"Comment créer une relation entre deux tables dans Dataverse?", options:[
+        "En utilisant des champs de recherche (Lookup)",
+        "En dupliquant les données dans les deux tables",
+        "En utilisant des formules Power FX",
+        "En créant des workflows manuels"
+    ], correct:0, difficulty:"intermediate" },
+    { id:5, category:"Power Automate", text:"Quelle expression utiliseriez-vous dans Power Automate pour formater une date au format français?", options:[
+        "formatDateTime(triggerBody()?['date'], 'dd/MM/yyyy')",
+        "formatDate(triggerBody()?['date'], 'fr-FR')",
+        "convertToFrenchDate(triggerBody()?['date'])",
+        "toString(triggerBody()?['date'], 'dd-MM-yyyy')"
+    ], correct:0, difficulty:"intermediate" },
+    { id:6, category:"SharePoint", text:"Comment intégrer une liste SharePoint dans une application Power Apps?", options:[
+        "En important directement la liste comme source de données",
+        "En créant manuellement chaque champ dans Power Apps",
+        "En utilisant l'API SharePoint REST",
+        "En convertissant d'abord la liste en base de données SQL"
+    ], correct:0, difficulty:"intermediate" },
+    { id:7, category:"Power Apps", text:"Quelle formule Power FX utiliseriez-vous pour filtrer une galerie en fonction d'une recherche texte?", options:[
+        "Filter(DataSource, SearchField = TextInput.Text)",
+        "Search(DataSource, TextInput.Text, \"SearchField\")",
+        "Filter(DataSource, Search(SearchField, TextInput.Text))",
+        "Search(DataSource, TextInput.Text)"
+    ], correct:1, difficulty:"intermediate" },
+    { id:8, category:"Power BI", text:"Quelle est la différence principale entre Power BI Desktop et le Service Power BI?", options:[
+        "Power BI Desktop est pour le développement, le Service pour le partage et la collaboration",
+        "Power BI Desktop ne peut pas se connecter à des sources de données cloud",
+        "Le Service Power BI ne permet pas de créer des visualisations",
+        "Power BI Desktop est uniquement pour les administrateurs"
+    ], correct:0, difficulty:"beginner" },
+    { id:9, category:"Power Automate", text:"Comment gérer les erreurs dans un flux Power Automate?", options:[
+        "En utilisant le bloc 'Try-Catch'",
+        "En configurant des étapes de 'Run after' avec des statuts d'échec",
+        "En ajoutant des conditions après chaque action",
+        "Power Automate gère automatiquement toutes les erreurs"
+    ], correct:1, difficulty:"advanced" },
+    { id:10, category:"Power Apps", text:"Comment optimiser les performances d'une application Power Apps avec de grandes quantités de données?", options:[
+        "Utiliser le chargement différé (lazy loading) et filtrer les données côté serveur",
+        "Télécharger toutes les données au démarrage de l'application",
+        "Utiliser uniquement des collections locales",
+        "Désactiver toutes les animations de l'application"
+    ], correct:0, difficulty:"advanced" },
+    { id:11, category:"Dataverse", text:"Qu'est-ce qu'une colonne calculée dans Dataverse?", options:[
+        "Une colonne dont la valeur est calculée automatiquement par une formule",
+        "Une colonne qui additionne toutes les autres colonnes",
+        "Une colonne utilisée uniquement pour les calculs financiers",
+        "Une colonne temporaire qui n'est pas sauvegardée"
+    ], correct:0, difficulty:"intermediate" },
+    { id:12, category:"Power Virtual Agents", text:"Quelle est la fonction principale de Power Virtual Agents?", options:[
+        "Créer des chatbots sans code",
+        "Automatiser les processus RH",
+        "Gérer les licences utilisateur",
+        "Analyser les données de performance"
+    ], correct:0, difficulty:"beginner" },
+    { id:13, category:"Power Apps", text:"Comment déployer une application Power Apps d'un environnement à un autre?", options:[
+        "En utilisant les solutions et le gestionnaire de solutions",
+        "En recréant manuellement l'application",
+        "En exportant/important le fichier .msapp",
+        "En copiant le code source vers le nouvel environnement"
+    ], correct:0, difficulty:"intermediate" },
+    { id:14, category:"Power Automate", text:"Quelle est la différence entre un flux déclenché automatiquement et un flux instantané?", options:[
+        "Les flux automatiques se déclenchent par un événement, les flux instantanés manuellement",
+        "Les flux instantanés sont plus rapides que les flux automatiques",
+        "Les flux automatiques ne peuvent pas utiliser de conditions",
+        "Les flux instantanés ne peuvent pas accéder à Dataverse"
+    ], correct:0, difficulty:"intermediate" },
+    { id:15, category:"Microsoft 365", text:"Comment intégrer Power Apps dans SharePoint Online?", options:[
+        "En ajoutant le composant WebPart Power Apps",
+        "En important l'application comme liste SharePoint",
+        "En créant un lien vers l'application dans le menu de navigation",
+        "En synchronisant les données avec Flow"
+    ], correct:0, difficulty:"intermediate" },
+    { id:16, category:"Power Apps", text:"Qu'est-ce que le delegation dans Power Apps et pourquoi est-ce important?", options:[
+        "C'est le processus de filtrage des données côté serveur pour de meilleures performances",
+        "C'est la délégation des droits d'accès aux utilisateurs",
+        "C'est le partage d'une application avec d'autres développeurs",
+        "C'est la création de versions différentes d'une application"
+    ], correct:0, difficulty:"advanced" },
+    { id:17, category:"Power Automate", text:"Comment créer une boucle dans Power Automate pour traiter chaque élément d'un tableau?", options:[
+        "En utilisant l'action 'Apply to each'",
+        "En créant une condition qui se répète",
+        "En utilisant l'action 'Repeat until'",
+        "En dupliquant manuellement les actions pour chaque élément"
+    ], correct:0, difficulty:"intermediate" },
+    { id:18, category:"Dataverse", text:"Qu'est-ce qu'un business process flow dans Dataverse?", options:[
+        "Un guide étape par étape pour les utilisateurs lors de la saisie de données",
+        "Un workflow automatisé qui s'exécute en arrière-plan",
+        "Un rapport de performance des processus métier",
+        "Un modèle de données prédéfini pour un secteur spécifique"
+    ], correct:0, difficulty:"intermediate" },
+    { id:19, category:"Power Apps", text:"Comment sécuriser une application Power Apps avec des rôles de sécurité?", options:[
+        "En configurant les rôles de sécurité dans Dataverse et en les associant à l'application",
+        "En créant des groupes SharePoint et en les liant à l'application",
+        "En utilisant des conditions dans chaque écran de l'application",
+        "Power Apps n'a pas de fonctionnalité de sécurité basée sur les rôles"
+    ], correct:0, difficulty:"advanced" },
+
+    // Analyse Métier (3)
+    { id:20, category:"Analyse Métier", text:"Un client souhaite automatiser la validation des demandes de congés en fonction du nombre de jours et du rôle du demandeur. Quelle est la première étape la plus importante pour concevoir la solution?", options:[
+        "Créer un formulaire Power Apps et l'uploader",
+        "Cartographier les règles métiers et les rôles impliqués (cas d'usage, exceptions)",
+        "Ajouter toutes les données dans une seule table sans relations",
+        "Déployer un bot Power Virtual Agents pour la validation"
+    ], correct:1, difficulty:"intermediate" },
+    { id:21, category:"Analyse Métier", text:"En analysant un processus métier, vous remarquez que plusieurs équipes remplissent des champs différents pour la même entité. Que proposez-vous en priorité?", options:[
+        "Conserver les champs séparés même si cela duplique la donnée",
+        "Concevoir un modèle de données centralisé (Dataverse) avec rôles et contrôle d'accès",
+        "Faire une application par équipe sans gouvernance",
+        "Exporter les listes dans Excel et laisser les utilisateurs collaborer"
+    ], correct:1, difficulty:"intermediate" },
+    { id:22, category:"Analyse Métier", text:"Le métier exige un rapport quotidien consolidé. Quelle solution est la plus adaptée pour centraliser les données et permettre des tableaux de bord?", options:[
+        "Utiliser SharePoint uniquement pour stocker les fichiers Excel",
+        "Utiliser Dataverse pour stocker les données et Power BI pour les rapports",
+        "Construire des emails manuels envoyés par chaque équipe",
+        "Créer des collections locales dans Power Apps pour chaque utilisateur"
+    ], correct:1, difficulty:"intermediate" },
+
+    // Learning (3) — correct: -1 (pas scorable), mais utilisées pour learningAbilityScore
+    { id:23, category:"Learning Ability", text:"Si on vous demande de maîtriser un nouveau connecteur Power Platform en une semaine, quelle est votre approche prioritaire ?", options:[
+        "Lire la documentation officielle et tester avec un petit prototype",
+        "Regarder uniquement des vidéos sans pratiquer",
+        "Attendre qu'un collègue le fasse à votre place",
+        "Tenter sans lire la doc et corriger à l'aveugle"
+    ], correct:-1, difficulty:"learning" },
+    { id:24, category:"Learning Ability", text:"Vous devez intégrer une API inconnue : que faites-vous d'abord ?", options:[
+        "Lire la spécification de l'API, tester les endpoints avec Postman / Graph Explorer et créer un petit flux de test",
+        "Commencer par écrire tout le code en production",
+        "Demander un cours avant toute action",
+        "Copier-coller un exemple sans l'exécuter localement"
+    ], correct:-1, difficulty:"learning" },
+    { id:25, category:"Learning Ability", text:"Comment préférez-vous consolider vos nouvelles compétences technologiques ?", options:[
+        "Construire un mini-projet pratique et documenter les étapes",
+        "Prendre des notes théoriques sans pratiquer",
+        "Attendre d'avoir une grosse mission avant d'apprendre",
+        "Suivre uniquement des vidéos longues"
+    ], correct:-1, difficulty:"learning" }
+];
+
+/* ========== State ========== */
+let currentQuestion = 0;
+let userAnswers = new Array(questions.length).fill(null);
+let categoryScores = {};
+let learningAbilityScore = 0;
+let userScore = 0;
+
+/* DOM refs */
+const appEl = document.getElementById('app');
+const candidateCard = document.getElementById('candidate-card');
+const startBtn = document.getElementById('start-btn');
+const resetInfoBtn = document.getElementById('reset-info-btn');
+const questionsContainer = document.getElementById('questions-container');
+const navigation = document.getElementById('navigation');
+const prevBtn = document.getElementById('prev-btn');
+const nextBtn = document.getElementById('next-btn');
+const progressEl = document.getElementById('progress');
+const progressLabel = document.getElementById('progress-label');
+const resultsContainer = document.getElementById('results-container');
+const overallScoreEl = document.getElementById('overall-score');
+const levelDetailsEl = document.getElementById('level-details');
+const learningScoreEl = document.getElementById('learning-score');
+const skillsBreakdownEl = document.getElementById('skills-breakdown');
+const recommendationsListEl = document.getElementById('recommendations-list');
+const detailedAnswersEl = document.getElementById('detailed-answers');
+const candidateSummaryEl = document.getElementById('candidate-summary');
+const downloadPdfBtn = document.getElementById('download-pdf-btn');
+const retakeBtn = document.getElementById('retake-btn');
+const infoWarning = document.getElementById('info-warning');
+
+/* Animate in */
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => appEl.classList.add('show'), 80);
+});
+
+/* ---------- Start / Reset candidate info ---------- */
+startBtn.addEventListener('click', () => {
+  const last = document.getElementById('last-name').value.trim();
+  const first = document.getElementById('first-name').value.trim();
+  const status = document.getElementById('status').value;
+  const years = document.getElementById('years-exp').value;
+
+  if (!last || !first || !status || years === '') {
+    infoWarning.classList.remove('hidden');
+    setTimeout(() => infoWarning.classList.add('hidden'), 3500);
+    return;
+  }
+
+  // Hide candidate card, show navigation and first question
+  candidateCard.classList.add('hidden');
+  navigation.classList.remove('hidden');
+  renderQuestion(currentQuestion);
+  updateProgress();
+});
+
+resetInfoBtn.addEventListener('click', () => {
+  document.getElementById('last-name').value = '';
+  document.getElementById('first-name').value = '';
+  document.getElementById('status').value = '';
+  document.getElementById('years-exp').value = '';
+});
+
+/* ---------- Render question ---------- */
+function renderQuestion(index) {
+  const q = questions[index];
+  questionsContainer.innerHTML = ''; // clear
+
+  const container = document.createElement('div');
+  container.className = 'bg-white rounded-xl p-6 shadow';
+
+  // header
+  const qHeader = document.createElement('div');
+  qHeader.className = 'flex items-center justify-between mb-3';
+  qHeader.innerHTML = `<div class="text-sm text-blue-600 font-semibold">Question ${index+1} / ${questions.length}</div>
+                       <div class="text-sm text-slate-500">${q.category}</div>`;
+
+  const qText = document.createElement('div');
+  qText.className = 'text-lg font-semibold text-slate-800 mb-4';
+  qText.textContent = q.text;
+
+  const opts = document.createElement('div');
+  opts.className = 'grid gap-3';
+
+  q.options.forEach((opt, i) => {
+    const option = document.createElement('div');
+    option.className = 'option border rounded-md px-4 py-3 cursor-pointer';
+    option.setAttribute('data-index', i);
+    option.innerHTML = `<div class="flex items-center gap-3"><div class="w-6 text-slate-500">${String.fromCharCode(65+i)}</div><div class="flex-1">${opt}</div></div>`;
+
+    // if previously selected
+    if (userAnswers[index] !== null && userAnswers[index] === i) {
+      option.classList.add('selected');
+    }
+
+    option.addEventListener('click', () => {
+      // deselect siblings
+      const siblings = opts.querySelectorAll('.option');
+      siblings.forEach(s => s.classList.remove('selected'));
+      option.classList.add('selected');
+      userAnswers[index] = i;
+      nextBtn.disabled = false;
+    });
+
+    opts.appendChild(option);
+  });
+
+  container.appendChild(qHeader);
+  container.appendChild(qText);
+  container.appendChild(opts);
+
+  questionsContainer.appendChild(container);
+
+  // nav buttons enable/disable
+  prevBtn.disabled = index === 0;
+  if (userAnswers[index] !== null) nextBtn.disabled = false; else nextBtn.disabled = true;
+
+  // update next button text
+  nextBtn.textContent = (index === questions.length - 1) ? 'Voir les résultats' : 'Suivant';
+
+  // scroll into view
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ---------- Navigation ---------- */
+prevBtn.addEventListener('click', () => {
+  if (currentQuestion > 0) {
+    currentQuestion--;
+    renderQuestion(currentQuestion);
+    updateProgress();
+  }
+});
+
+nextBtn.addEventListener('click', () => {
+  if (userAnswers[currentQuestion] === null) {
+    alert('Veuillez sélectionner une réponse avant de continuer.');
+    return;
+  }
+
+  if (currentQuestion < questions.length - 1) {
+    currentQuestion++;
+    renderQuestion(currentQuestion);
+    updateProgress();
+  } else {
+    // Last question -> compute results
+    calculateResults();
+    displayResults();
+  }
+});
+
+/* ---------- Progress ---------- */
+function updateProgress() {
+  const pct = Math.round((currentQuestion / questions.length) * 100);
+  progressEl.style.width = pct + '%';
+  progressLabel.textContent = pct + '%';
+}
+
+/* ---------- Calculate results ---------- */
+function calculateResults() {
+  // reset
+  categoryScores = {};
+  learningAbilityScore = 0;
+  userScore = 0;
+
+  let totalScorable = 0;
+  let scorableCorrect = 0;
+
+  // mapping for learning answers to numeric score
+  const learningMapping = [90,85,80,75];
+  let learningSum = 0;
+  let learningCount = 0;
+
+  questions.forEach((q, idx) => {
+    // ensure category present
+    if (!categoryScores[q.category]) categoryScores[q.category] = { correct: 0, total: 0 };
+
+    // if scorable
+    if (q.correct !== -1) {
+      categoryScores[q.category].total++;
+      totalScorable++;
+      if (userAnswers[idx] === q.correct) {
+        categoryScores[q.category].correct++;
+        scorableCorrect++;
+      }
+    } else {
+      // for learning questions, we still record total for breakdown (but not in scorable)
+      categoryScores[q.category].total++;
+    }
+
+    // learning mapping
+    if (q.difficulty === 'learning') {
+      const ans = userAnswers[idx];
+      if (ans !== null && ans !== undefined) {
+        learningSum += (learningMapping[ans] ?? 75);
+        learningCount++;
+      }
+    }
+  });
+
+  userScore = totalScorable ? Math.round((scorableCorrect / totalScorable) * 100) : 0;
+  learningAbilityScore = learningCount ? Math.round(learningSum / learningCount) : 0;
+}
+
+/* ---------- Display results ---------- */
+function displayResults() {
+  // hide question area / nav
+  navigation.classList.add('hidden');
+  document.getElementById('questions-area').style.display = 'none';
+  resultsContainer.classList.remove('hidden');
+
+  // fill candidate summary
+  const last = document.getElementById('last-name').value.trim();
+  const first = document.getElementById('first-name').value.trim();
+  const status = document.getElementById('status').value;
+  const years = document.getElementById('years-exp').value;
+  candidateSummaryEl.textContent = `${last.toUpperCase()} ${first} — ${status} — ${years} an(s)`;
+
+  // overall score and description
+  overallScoreEl.textContent = userScore + '%';
+  learningScoreEl.textContent = `${learningAbilityScore}%`;
+
+  let level = '', levelDetails = '';
+  if (userScore >= 90) { level = 'Expert'; levelDetails = "Vous avez une maîtrise exceptionnelle de Power Platform et pouvez mener des projets complexes."; }
+  else if (userScore >= 75) { level = 'Avancé'; levelDetails = "Vous avez de solides compétences et pouvez développer des solutions sophistiquées."; }
+  else if (userScore >= 60) { level = 'Intermédiaire'; levelDetails = "Vous avez une bonne compréhension des concepts et pouvez développer des applications fonctionnelles."; }
+  else if (userScore >= 40) { level = 'Débutant Avancé'; levelDetails = "Vous connaissez les bases et pouvez créer des applications simples avec assistance."; }
+  else { level = 'Débutant'; levelDetails = "Vous débutez sur Power Platform et avez besoin de formation pour développer des applications."; }
+
+  levelDetailsEl.textContent = `${level} — ${levelDetails}`;
+
+  // skills breakdown
+  skillsBreakdownEl.innerHTML = '';
+  for (const cat in categoryScores) {
+    const s = categoryScores[cat];
+    const pct = s.total ? Math.round((s.correct / s.total) * 100) : 0;
+    const levelClass = pct >= 80 ? 'bg-green-500' : (pct >= 60 ? 'bg-yellow-400' : 'bg-red-500');
+
+    const skillCard = document.createElement('div');
+    skillCard.className = 'p-3 rounded-md bg-slate-50 flex flex-col';
+    skillCard.innerHTML = `<div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold text-slate-700">${cat}</div><div class="text-sm font-medium">${pct}%</div></div>
+      <div class="w-full bg-slate-200 rounded-full h-2"><div style="width:${pct}%" class="h-2 rounded-full ${levelClass}"></div></div>
+      <div class="text-xs text-slate-500 mt-2">${s.correct}/${s.total} bonnes réponses</div>`;
+
+    skillsBreakdownEl.appendChild(skillCard);
+  }
+
+  // recommendations
+  generateRecommendations();
+
+  // detailed answers
+  detailedAnswersEl.innerHTML = '';
+  questions.forEach((q, idx) => {
+    const chosenIdx = userAnswers[idx];
+    const chosen = (chosenIdx !== null && chosenIdx !== undefined) ? q.options[chosenIdx] : '—';
+    const correct = (q.correct !== -1) ? q.options[q.correct] : 'N/A';
+    const line = document.createElement('div');
+    line.className = 'p-3 rounded border bg-white text-sm';
+    line.innerHTML = `<div class="flex justify-between items-start gap-3"><div class="font-semibold">${idx+1}. ${q.text}</div><div class="text-xs text-slate-500">${q.category}</div></div>
+      <div class="mt-2"><span class="font-medium">Réponse donnée :</span> ${chosen}</div>
+      <div class="mt-1"><span class="font-medium">Bonne réponse :</span> ${correct}</div>`;
+    detailedAnswersEl.appendChild(line);
+  });
+}
+
+/* ---------- Recommendations ---------- */
+function generateRecommendations() {
+  const recs = [];
+  if (userScore < 60) {
+    recs.push("Suivez le parcours 'Power Platform Fundamentals' sur Microsoft Learn.");
+    recs.push("Pratiquez avec des petits projets concrets et reproduisez des scénarios réels.");
+  }
+  if (userScore >= 60 && userScore < 80) {
+    recs.push("Approfondissez le parcours 'App Maker' et pratiquez l'intégration Power Apps / Power Automate / Dataverse.");
+  }
+  if (userScore >= 80) {
+    recs.push("Envisagez les certifications Power Platform Developer ou App Maker et explorez les composants personnalisés.");
+  }
+
+  // Per-category suggestions if < 60
+  for (const cat in categoryScores) {
+    const s = categoryScores[cat];
+    const pct = s.total ? Math.round((s.correct / s.total) * 100) : 0;
+    if (pct < 60) {
+      if (cat === 'Power Apps') recs.push("Renforcez Power FX et la conception d'UI dans Power Apps.");
+      if (cat === 'Power Automate') recs.push("Pratiquez la gestion d'erreurs et l'usage de 'Run after' et boucles.");
+      if (cat === 'Dataverse') recs.push("Travaillez la modélisation de données (relations, colonnes calculées) et sécurité.");
+      if (cat === 'SharePoint') recs.push("Améliorez l'intégration entre Power Apps et SharePoint (listes, permissions).");
+      if (cat === 'Power BI') recs.push("Exploitez les rapports Power BI et la modélisation de données.");
+      if (cat === 'Analyse Métier') recs.push("Renforcez la capture des exigences métiers et la cartographie des processus.");
+    }
+  }
+
+  // Learning ability advices
+  if (learningAbilityScore < 80) recs.push("Développez l'autonomie d'apprentissage : mini-projets, tests et documentation officielle.");
+  else recs.push("Continuez à pratiquer en réalisant des prototypes rapides pour consolider vos acquis.");
+
+  // render
+  recommendationsListEl.innerHTML = '';
+  recs.forEach(r => {
+    const p = document.createElement('p');
+    p.className = 'p-2 bg-slate-50 rounded-md mb-2';
+    p.textContent = '• ' + r;
+    recommendationsListEl.appendChild(p);
+  });
+}
+
+/* ---------- PDF generation (detailed) ---------- */
+downloadPdfBtn.addEventListener('click', () => {
+  generatePdfReport();
+});
+
+function generatePdfReport() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+
+  const left = 40;
+  const right = doc.internal.pageSize.getWidth() - 40;
+  let y = 40;
+  const lineH = 14;
+
+  // Header
+  doc.setFontSize(18);
+  doc.setTextColor(10, 80, 150);
+  doc.text("Rapport d'évaluation — Power Platform", left, y);
+  y += 26;
+
+  // Candidate info
+  doc.setFontSize(11);
+  doc.setTextColor(40,40,40);
+  const last = document.getElementById('last-name').value.trim();
+  const first = document.getElementById('first-name').value.trim();
+  const status = document.getElementById('status').value;
+  const years = document.getElementById('years-exp').value;
+
+  doc.text(`Nom : ${last}`, left, y); y += lineH;
+  doc.text(`Prénom : ${first}`, left, y); y += lineH;
+  doc.text(`Statut : ${status}`, left, y); y += lineH;
+  doc.text(`Années d'expérience Power Platform : ${years}`, left, y); y += lineH + 6;
+
+  // Scores
+  doc.setFontSize(13);
+  doc.setTextColor(0,0,0);
+  doc.text(`Score global : ${userScore}%`, left, y);
+  y += lineH;
+  doc.text(`Niveau : ${document.getElementById('level-details').textContent}`, left, y);
+  y += lineH;
+  doc.text(`Capacité d'apprentissage : ${learningAbilityScore}%`, left, y);
+  y += lineH + 8;
+
+  // Skills breakdown
+  doc.setFontSize(12);
+  doc.text("Détail par compétence :", left, y);
+  y += lineH;
+  for (const cat in categoryScores) {
+    const s = categoryScores[cat];
+    const pct = s.total ? Math.round((s.correct / s.total) * 100) : 0;
+    const line = `${cat} : ${pct}% (${s.correct}/${s.total})`;
+    if (y > doc.internal.pageSize.getHeight() - 80) { doc.addPage(); y = 40; }
+    doc.text(line, left, y);
+    y += lineH;
+  }
+  y += 8;
+
+  // Recommendations
+  doc.setFontSize(12);
+  doc.text("Recommandations :", left, y);
+  y += lineH;
+  const recs = Array.from(recommendationsListEl.querySelectorAll('p')).map(p => p.textContent.replace('• ', '').trim());
+  recs.forEach(r => {
+    if (y > doc.internal.pageSize.getHeight() - 80) { doc.addPage(); y = 40; }
+    doc.text("- " + r, left + 8, y, { maxWidth: right - left - 8 });
+    y += lineH;
+  });
+
+  // Answers detail header
+  if (y > doc.internal.pageSize.getHeight() - 120) { doc.addPage(); y = 40; }
+  y += 8;
+  doc.setFontSize(13);
+  doc.text("Détail des questions et réponses :", left, y);
+  y += lineH;
+
+  // For each question, write Q / Answer given / correct
+  questions.forEach((q, idx) => {
+    if (y > doc.internal.pageSize.getHeight() - 100) { doc.addPage(); y = 40; }
+    doc.setFontSize(11);
+    const qText = `${idx+1}. ${q.text}`;
+    doc.text(qText, left, y, { maxWidth: right - left });
+    y += lineH;
+    const chosenIdx = userAnswers[idx];
+    const chosen = (chosenIdx !== null && chosenIdx !== undefined) ? q.options[chosenIdx] : '—';
+    const correct = (q.correct !== -1) ? q.options[q.correct] : 'N/A';
+    doc.setFontSize(10);
+    doc.setTextColor(80,80,80);
+    doc.text(`Réponse donnée : ${chosen}`, left + 8, y, { maxWidth: right - left - 8 });
+    y += lineH;
+    doc.text(`Bonne réponse : ${correct}`, left + 8, y, { maxWidth: right - left - 8 });
+    y += lineH + 4;
+    doc.setTextColor(0,0,0);
+  });
+
+  // Footer - timestamp
+  const now = new Date();
+  const ts = now.toLocaleString('fr-FR');
+  doc.setFontSize(9);
+  doc.text(`Généré le ${ts}`, left, doc.internal.pageSize.getHeight() - 30);
+
+  // Save file
+  const safeName = `${last}_${first}`.replace(/\s+/g,'_') || 'candidat';
+  doc.save(`${safeName}_Evaluation_PowerPlatform.pdf`);
+}
+
+/* ---------- Retake ---------- */
+retakeBtn.addEventListener('click', () => {
+  // reset state
+  currentQuestion = 0;
+  userAnswers = new Array(questions.length).fill(null);
+  categoryScores = {};
+  learningAbilityScore = 0;
+  userScore = 0;
+
+  // reset UI
+  resultsContainer.classList.add('hidden');
+  document.getElementById('questions-area').style.display = '';
+  navigation.classList.remove('hidden');
+  renderQuestion(currentQuestion);
+  updateProgress();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+</script>
+</body>
+</html>
